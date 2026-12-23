@@ -327,3 +327,75 @@ def build_safe_system_message(
         + json.dumps(payload, ensure_ascii=False, indent=2)
         + "\n</dados_fiscais_json>"
     )
+
+
+ALLOWED_TOOL_NAMES: frozenset[str] = frozenset({"resumo_geral", "agregar_dados", "filtrar_dados"})
+ALLOWED_DATASETS: frozenset[str] = frozenset({"cabecalho", "itens"})
+
+
+def _resolve_dataset(
+    dataset: Any,
+    cabecalho_df: Optional[pd.DataFrame],
+    itens_df: Optional[pd.DataFrame],
+) -> tuple[Optional[pd.DataFrame], Optional[str]]:
+    ds = str(dataset or "").strip().lower()
+    if ds not in ALLOWED_DATASETS:
+        return None, f"Dataset '{dataset}' não permitido. Use apenas: {sorted(ALLOWED_DATASETS)}"
+    return (cabecalho_df if ds == "cabecalho" else itens_df), None
+
+
+def execute_authorized_tool(
+    tool_name: str,
+    args: Optional[dict[str, Any]],
+    cabecalho_df: Optional[pd.DataFrame],
+    itens_df: Optional[pd.DataFrame],
+) -> dict[str, Any]:
+    """Política determinística de autorização de ferramentas (executada fora do LLM).
+
+    Nega explicitamente qualquer ferramenta fora da allowlist, datasets inválidos
+    ou argumentos inesperados antes de tocar nos DataFrames.
+    """
+    if tool_name not in ALLOWED_TOOL_NAMES:
+        return {
+            "erro": f"Ferramenta não autorizada: '{tool_name}'. Permitidas: {sorted(ALLOWED_TOOL_NAMES)}"
+        }
+
+    params = args if isinstance(args, dict) else {}
+
+    if tool_name == "resumo_geral":
+        if params:
+            return {"erro": f"Argumentos não permitidos para 'resumo_geral': {sorted(params.keys())}"}
+        return get_dataset_summary(cabecalho_df, itens_df)
+
+    if tool_name == "agregar_dados":
+        allowed_keys = {"dataset", "coluna_grupo", "coluna_valor", "agregacao", "top_n"}
+        extra = set(params.keys()) - allowed_keys
+        if extra:
+            return {"erro": f"Argumentos não permitidos para 'agregar_dados': {sorted(extra)}"}
+        df, err = _resolve_dataset(params.get("dataset"), cabecalho_df, itens_df)
+        if err:
+            return {"erro": err}
+        return aggregate_dataset(
+            df,
+            group_col=str(params.get("coluna_grupo", "")),
+            value_col=params.get("coluna_valor") or None,
+            agg=str(params.get("agregacao", "sum")),
+            top_n=int(params.get("top_n", 10)),
+        )
+
+    # filtrar_dados
+    allowed_keys = {"dataset", "coluna", "termo", "coluna_valor", "limite"}
+    extra = set(params.keys()) - allowed_keys
+    if extra:
+        return {"erro": f"Argumentos não permitidos para 'filtrar_dados': {sorted(extra)}"}
+    df, err = _resolve_dataset(params.get("dataset"), cabecalho_df, itens_df)
+    if err:
+        return {"erro": err}
+    return filter_dataset(
+        df,
+        column=str(params.get("coluna", "")),
+        query=str(params.get("termo", "")),
+        value_col=params.get("coluna_valor") or None,
+        limit=int(params.get("limite", 15)),
+    )
+

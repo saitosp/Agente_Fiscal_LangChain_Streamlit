@@ -12,10 +12,8 @@ import streamlit as st
 from dotenv import load_dotenv
 
 from fiscal_analytics import (
-    aggregate_dataset,
     build_safe_system_message,
-    filter_dataset,
-    get_dataset_summary,
+    execute_authorized_tool,
     load_sample_data,
     parse_uploaded_files,
     preprocess_data,
@@ -95,7 +93,7 @@ def run_safe_tool_agent(
     question: str,
     max_rows: int = 10,
 ) -> str:
-    """Executa consultas via tool-calling estruturado (sem PythonAstREPLTool/eval/exec)."""
+    """Executa consultas via tool-calling estruturado com autorização fora do LLM."""
     from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
     from langchain_core.tools import tool
     from langchain_groq import ChatGroq
@@ -103,7 +101,7 @@ def run_safe_tool_agent(
     @tool
     def resumo_geral() -> str:
         """Retorna estatísticas gerais exatas dos datasets de cabeçalho e itens carregados."""
-        return json.dumps(get_dataset_summary(cabecalho_df, itens_df), ensure_ascii=False)
+        return json.dumps(execute_authorized_tool("resumo_geral", {}, cabecalho_df, itens_df), ensure_ascii=False)
 
     @tool
     def agregar_dados(
@@ -114,8 +112,18 @@ def run_safe_tool_agent(
         top_n: int = 10,
     ) -> str:
         """Agrupa 'cabecalho' ou 'itens' por coluna_grupo aplicando sum/mean/count/min/max em coluna_valor."""
-        df = cabecalho_df if dataset.lower().startswith("cab") else itens_df
-        res = aggregate_dataset(df, coluna_grupo, coluna_valor or None, agregacao, top_n)
+        res = execute_authorized_tool(
+            "agregar_dados",
+            {
+                "dataset": dataset,
+                "coluna_grupo": coluna_grupo,
+                "coluna_valor": coluna_valor,
+                "agregacao": agregacao,
+                "top_n": top_n,
+            },
+            cabecalho_df,
+            itens_df,
+        )
         return json.dumps(res, ensure_ascii=False)
 
     @tool
@@ -127,12 +135,21 @@ def run_safe_tool_agent(
         limite: int = 15,
     ) -> str:
         """Filtra linhas em 'cabecalho' ou 'itens' onde coluna contém termo (case-insensitive)."""
-        df = cabecalho_df if dataset.lower().startswith("cab") else itens_df
-        res = filter_dataset(df, coluna, termo, coluna_valor or None, limite)
+        res = execute_authorized_tool(
+            "filtrar_dados",
+            {
+                "dataset": dataset,
+                "coluna": coluna,
+                "termo": termo,
+                "coluna_valor": coluna_valor,
+                "limite": limite,
+            },
+            cabecalho_df,
+            itens_df,
+        )
         return json.dumps(res, ensure_ascii=False)
 
     tools = [resumo_geral, agregar_dados, filtrar_dados]
-    tool_map = {t.name: t for t in tools}
 
     llm = ChatGroq(
         groq_api_key=api_key,
@@ -154,12 +171,15 @@ def run_safe_tool_agent(
             return str(ai_msg.content)
 
         for call in tool_calls:
-            fn = tool_map.get(call["name"])
-            if fn is None:
-                output = json.dumps({"erro": f"Ferramenta desconhecida: {call['name']}"})
-            else:
-                output = str(fn.invoke(call.get("args", {})))
-            messages.append(ToolMessage(content=output, tool_call_id=call["id"]))
+            result = execute_authorized_tool(
+                call.get("name", ""),
+                call.get("args", {}),
+                cabecalho_df,
+                itens_df,
+            )
+            messages.append(
+                ToolMessage(content=json.dumps(result, ensure_ascii=False), tool_call_id=call["id"])
+            )
 
     return "Não foi possível concluir a análise no limite de passos. Reformule a pergunta de forma mais específica."
 

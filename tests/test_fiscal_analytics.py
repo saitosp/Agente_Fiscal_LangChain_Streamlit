@@ -10,6 +10,7 @@ import pandas as pd
 from fiscal_analytics import (
     aggregate_dataset,
     build_safe_system_message,
+    execute_authorized_tool,
     filter_dataset,
     get_dataset_summary,
     load_sample_data,
@@ -54,6 +55,53 @@ def test_safe_aggregation_and_filter_validation() -> None:
     flt = filter_dataset(it, "descricao_do_produto_servico", "dock", value_col="valor_total")
     assert flt["total_encontrado"] == 1
     assert flt["soma_coluna_valor"] == 3200.0
+
+
+def test_tool_policy_denies_unauthorized_tools_aggs_columns_and_args() -> None:
+    cab_raw, it_raw = load_sample_data()
+    cab, it = preprocess_data(cab_raw, it_raw)
+
+    # 1. Ferramentas fora da allowlist devem ser negadas
+    for bad_tool in ("python_repl", "shell_exec", "delete_all", "__import__", ""):
+        res = execute_authorized_tool(bad_tool, {}, cab, it)
+        assert "erro" in res and "não autorizada" in res["erro"].lower()
+
+    # 2. Agregações fora da allowlist (ex.: tentativa de injeção de atributo/método) devem ser negadas
+    for bad_agg in ("eval", "exec", "__class__", "pipe", "apply"):
+        res = execute_authorized_tool(
+            "agregar_dados",
+            {
+                "dataset": "cabecalho",
+                "coluna_grupo": "uf_emitente",
+                "coluna_valor": "valor_total_nota",
+                "agregacao": bad_agg,
+            },
+            cab,
+            it,
+        )
+        assert "erro" in res and "não suportada" in res["erro"].lower()
+
+    # 3. Dataset fora da allowlist negado
+    bad_ds = execute_authorized_tool(
+        "filtrar_dados",
+        {"dataset": "sistema_arquivos", "coluna": "uf_emitente", "termo": "SP"},
+        cab,
+        it,
+    )
+    assert "erro" in bad_ds and "não permitido" in bad_ds["erro"].lower()
+
+    # 4. Coluna inexistente no filtro negada
+    bad_col = execute_authorized_tool(
+        "filtrar_dados",
+        {"dataset": "itens", "coluna": "coluna_fantasma", "termo": "x"},
+        cab,
+        it,
+    )
+    assert "erro" in bad_col and "não encontrada" in bad_col["erro"].lower()
+
+    # 5. Argumentos extras inesperados negados
+    bad_args = execute_authorized_tool("resumo_geral", {"cmd": "rm -rf /"}, cab, it)
+    assert "erro" in bad_args and "não permitidos" in bad_args["erro"].lower()
 
 
 def test_curly_braces_in_csv_do_not_break_system_message() -> None:
