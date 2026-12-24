@@ -1,181 +1,43 @@
-# 📊 Sistema de Análise Fiscal com IA
+# Sistema de Análise Fiscal com IA (Streamlit + LangChain + Groq)
 
-**Versão 4.0** - Sistema Brasileiro de Análise de Documentos Fiscais
+Protótipo acadêmico desenvolvido no curso **I2A2** para exploração e análise de Notas Fiscais Eletrônicas (NF-e) em CSV/ZIP com interface Streamlit, gráficos Plotly e agente LLM via **tool-calling parametrizado**.
 
-## 🇧🇷 Sobre o Sistema
+> **Aviso de Segurança e Privacidade:**
+> - **Sem execução arbitrária de código:** o agente utiliza apenas ferramentas analíticas parametrizadas (`fiscal_analytics.py`), sem `PythonAstREPLTool`, `eval` ou `exec`.
+> - **Uso de API externa:** embora os arquivos CSV sejam lidos localmente no seu computador, o **resumo estatístico, amostras configuráveis e resultados das ferramentas são enviados via HTTPS à API da Groq** para geração das respostas. **Não carregue documentos fiscais sigilosos sem anonimização prévia.**
 
-Sistema inteligente para análise automatizada de documentos fiscais brasileiros, desenvolvido com Inteligência Artificial usando LLaMA e interface web moderna com Streamlit.
+## Instalação
 
-### ✨ Principais Funcionalidades
-
-- 📄 **Suporte a múltiplos formatos**: CSV individuais ou arquivos ZIP
-- 🤖 **Análise com IA**: Powered by LLaMA via Groq
-- 🇧🇷 **Especializado no Brasil**: CFOPs, NCMs, legislação fiscal brasileira
-- 📊 **Interface intuitiva**: Dashboard web responsivo
-- 💬 **Consultas em linguagem natural**: Pergunte em português
-- 🔍 **Análise detalhada**: Inconsistências, relatórios, insights
-
-## 🚀 Instalação Rápida
-
-### Instalar uv
-Siga as instruções em https://docs.astral.sh/uv/getting-started/installation/
-
-Abra um terminal e execute o seguinte:
 ```bash
 uv sync
-source .venv/bin/activate
-python
+# ou: pip install -e .
 ```
 
-Dentro do comando do python que abrir, execute os comandos abaixo (demora um pouco até finalizar e aparecer >>> novamente apos o primeiro comando):
-```python
-import pandas as pd
-import streamlit as st
-```
-
-Feito isso, digite CTRL+D para sair do comando e execute o sistema de fato:
+Opcionalmente, crie `.env` a partir de `.env.example` com sua `GROQ_API_KEY`:
 ```bash
-# Executar sistema
+cp .env.example .env
+```
+
+## Execução
+
+```bash
 streamlit run Agente_fiscal_final.py
 ```
 
-Uma janela do navegador deve abrir, e nela pode-se entrar com a chave grok obtida em [console.groq.com](https://console.groq.com) e enviar os arquivos e realizar as analises.
+Você pode enviar um ou mais arquivos `.csv`/`.zip` (cabeçalho e/ou itens) ou clicar em **"Usar dados sintéticos de exemplo"** para testar imediatamente.
 
-## 📋 Requisitos do Sistema
+## Modelos Groq suportados
 
-### Obrigatórios
-- **Python 3.8+** (recomendado 3.10+)
-- **Chave API Groq** (gratuita em [console.groq.com](https://console.groq.com))
-- **4GB RAM** mínimo (8GB recomendado)
-- **Conexão com internet** para IA
+- `llama-3.3-70b-versatile` (padrão)
+- `llama-3.1-8b-instant`
+- `meta-llama/llama-4-scout-17b-16e-instruct`
 
-### Sistema Operacional
-- ✅ Windows 10/11
-- ✅ macOS 10.14+
-- ✅ Ubuntu 18.04+
-- ✅ Outras distribuições Linux
+## Testes
 
-## 🔧 Configuração
-
-### 1. Obter Chave API Groq
-1. Acesse [console.groq.com](https://console.groq.com)
-2. Crie uma conta gratuita
-3. Gere sua API Key
-4. Mantenha a chave segura
-
-### 2. Configurar Variáveis de Ambiente (Opcional)
-Crie um arquivo `.env`:
-```env
-GROQ_API_KEY=sua_chave_api_aqui
-STREAMLIT_SERVER_PORT=8501
-```
-
-## 🎯 Como Usar
-
-### 1. Iniciar o Sistema
 ```bash
-streamlit run Agente_fiscal_vs2.py
+pytest -v
 ```
 
-### 2. Acessar Interface
-- Abra seu navegador em: http://localhost:8501
-- Configure sua API Key na barra lateral
-- Carregue seus dados fiscais
+## Licença
 
-### 3. Carregar Dados
-- **CSV individual**: Notas fiscais, documentos fiscais
-- **Arquivo ZIP**: Múltiplos CSVs organizados
-- **Dados exemplo**: Para teste inicial
-
-### 4. Fazer Análises
-- Use perguntas sugeridas ou
-- Digite consultas personalizadas em português
-- Aguarde a análise da IA
-
-## 📊 Exemplos de Consultas
-
-```
-✅ "Qual o valor total das notas fiscais?"
-✅ "Quais os principais clientes por volume?"
-✅ "Quantos CFOPs diferentes temos?"
-✅ "Identifique inconsistências nos documentos"
-✅ "Calcule o ICMS total recolhido"
-✅ "Análise de vendas por região"
-```
-
-## 🗂️ Estrutura de Dados Suportada
-
-### Colunas Recomendadas
-- `numero_nf`: Número da nota fiscal
-- `cfop`: Código Fiscal de Operações
-- `valor_total`: Valor total do documento
-- `valor_icms`: Valor do ICMS
-- `produto`: Descrição do produto
-- `cliente`: Nome do cliente
-- `uf`: Unidade federativa
-- `data_emissao`: Data de emissão
-- `ncm`: Nomenclatura Comum do Mercosul
-
-### Formato de Arquivo
-```csv
-numero_nf,cfop,valor_total,valor_icms,produto,cliente,uf,data_emissao
-000001,5102,1500.00,270.00,Mouse Óptico,Tech Solutions,SP,2024-01-15
-000002,5102,2300.50,414.09,Teclado,Informática Brasil,RJ,2024-01-16
-```
-
-## 🔐 Segurança e Privacidade
-
-- ✅ **Dados locais**: Processamento na sua máquina
-- ✅ **API segura**: Comunicação criptografada com Groq
-- ✅ **Sem armazenamento**: Dados não são salvos remotamente
-- ✅ **Código aberto**: Transparência total
-
-## 🐛 Solução de Problemas
-
-### Erro de API Key
-- Verifique se a chave está correta
-- Confirme se há créditos na conta Groq
-- Teste a chave em [console.groq.com](https://console.groq.com)
-
-### Performance Lenta
-- Use modelos menores (llama3-8b-8192)
-- Reduza o tamanho dos dados
-- Feche outras aplicações
-
-## 📞 Suporte
-
-### Documentação
-- [Wiki do Projeto](https://github.com/usuario/analise-fiscal-ia/wiki)
-- [FAQ](https://github.com/usuario/analise-fiscal-ia/wiki/FAQ)
-
-### Comunidade
-- [Issues no GitHub](https://github.com/usuario/analise-fiscal-ia/issues)
-- [Discussões](https://github.com/usuario/analise-fiscal-ia/discussions)
-
-## 📜 Licença
-
-Este projeto está licenciado sob a Licença MIT - veja o arquivo [LICENSE](LICENSE) para detalhes.
-
-## 🤝 Contribuindo
-
-Contribuições são bem-vindas! Por favor:
-
-1. Fork o projeto
-2. Crie uma branch para sua feature
-3. Commit suas mudanças
-4. Push para a branch
-5. Abra um Pull Request
-
-## 🎖️ Créditos
-
-- **Streamlit**: Framework web
-- **LangChain**: Orquestração de IA
-- **Groq**: Inferência rápida de LLMs
-- **LLaMA**: Modelo de linguagem
-- **Pandas**: Manipulação de dados
-
----
-
-**Sistema de Análise Fiscal IA** - Automatizando a análise fiscal brasileira com inteligência artificial
-
-*Desenvolvido com ❤️ para contadores e gestores brasileiros*
+Licenciado sob a [Licença MIT](LICENSE).
